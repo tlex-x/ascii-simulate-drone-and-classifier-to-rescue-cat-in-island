@@ -179,6 +179,7 @@ button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1
       <label class="chk"><input type="checkbox" id="near"> Nearby animals list (text version of the view)</label>
     </fieldset>
     <fieldset><legend>Flying and camera</legend>
+      <label class="chk"><input type="checkbox" id="comfort"> Comfort flying: slow and steady, hovers to scan, no rotating camera, no flicker (helps with motion sickness)</label>
       <div class="grp"><button id="auto" aria-pressed="true">Autopilot (P)</button><button id="top" aria-pressed="false">Top-down (T)</button><button id="recenter">Recenter (R)</button></div>
       <label>Camera <select id="follow"><option value="loose">Loose follow</option><option value="tight">Tight follow</option><option value="locked">Locked heading</option></select></label>
     </fieldset>
@@ -474,7 +475,7 @@ const World = (() => {
     const n = C * R;
     const ch = new Array(n), cr = new Uint8Array(n), cg = new Uint8Array(n), cb = new Uint8Array(n), lum = new Float32Array(n), depth = new Float32Array(n), mat = new Uint8Array(n);
     const rampS = RAMPS[ramp] || RAMPS.classic, rl = rampS.length - 1;
-    const tanH = 0.66, tanV = tanH * (R / C) / aspect;
+    const tanH = o.tanH || 0.66, tanV = tanH * (R / C) / aspect;
     const { F, Rt, U } = basis(cam);
     last = { cam: { ...cam }, F, Rt, U, tanH, tanV, C, R };
     const sk = sky(sunInfo.el), amb = 0.07 + 0.22 * sk.day;
@@ -616,7 +617,7 @@ const seeded=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Mat
 let C=170,R=60,cellW=8,cellH=13,fs=13,dpr=1,sunInfo=null,lightT=-99,seed=100000+((Math.random()*900000)|0);
 const keys=new Set();
 const st={auto:true,lapse:false,time:10,lastManual:-99};
-const SEA=0.36;const OPT={cb:false,rm:false,near:false};
+const SEA=0.36;const OPT={cb:false,rm:false,near:false,comfort:false};
 const fly={x:0,y:0,z:60,yaw:0,v:32,vt:32,vz:0,bank:0,yawRate:0,strafe:0};
 const cam={x:0,y:0,z:80,yaw:0,pitch:-0.3,baseYaw:0};
 const look={yaw:0,pitch:-0.3,dist:34};
@@ -686,6 +687,8 @@ function chooseFarm(){
     if(sc>bs){bs=sc;best=[cx,cy]}
   }
   FARM.x=best[0];FARM.y=best[1];
+  let top=0;for(let dy=-FARM.r-60;dy<=FARM.r+60;dy+=6)for(let dx=-FARM.r-60;dx<=FARM.r+60;dx+=6){if(dx*dx+dy*dy>(FARM.r+60)**2)continue;top=Math.max(top,W.groundAt(W.wrap(FARM.x+dx),W.wrap(FARM.y+dy)))}
+  FARM.cruise=top+18;
 }
 function spawnAnimals(){
   serial=0;const out=[];RNG=seeded(seed);
@@ -862,6 +865,19 @@ function segment(o,A,B,col,glyph){
   const g=glyph||(ay<ax*0.4?'-':ay>ax*2.5?'|':(dc*dr>0?'\\':'/'));
   for(let i=0;i<=n;i++){const t=i/n;plot(o,A.c+dc*t,A.r+dr*t,g,col,mix(A.d,B.d,t)-0.5)}
 }
+// comfort: keep a cell's character unless its brightness really changed, so the picture stops shimmering
+const RAMPS_PAGE={classic:" .:-=+*#%@",dense:" .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",blocks:" ░▒▓█"};
+let prevIdx=null;
+function steadyGlyphs(o){
+  const ramp=RAMPS_PAGE[$('ramp').value]||RAMPS_PAGE.classic,rl=ramp.length-1,n=C*R,tol=Math.max(1,Math.round(rl/9));
+  if(!prevIdx||prevIdx.length!==n)prevIdx=new Int16Array(n).fill(-1);
+  for(let k=0;k<n;k++){
+    const m=o.mat[k];if(m!==1&&m!==3){prevIdx[k]=-1;continue}
+    let i=Math.max(1,Math.round(o.lum[k]*rl));const p=prevIdx[k];
+    if(p>=0&&Math.abs(i-p)<=tol)i=p;
+    prevIdx[k]=i;o.ch[k]=ramp[i];
+  }
+}
 function sprites(o){
   cover=new Array(C*R);vis=[];
   const maxD=+$('dist').value*0.75;
@@ -875,6 +891,14 @@ function sprites(o){
     plot(o,c,r,dotGlyph(e.coat),COAT[e.coat],p.d-0.5,undefined,undefined,undefined,true);
   }
   // flyer
+  if(OPT.comfort){
+    const p=W.project(fly.x,fly.y,fly.z);
+    if(p){const sp=game.planeCell||(game.planeCell={c:p.c,r:p.r});
+      if(Math.abs(p.c-sp.c)>0.9)sp.c=Math.round(p.c);if(Math.abs(p.r-sp.r)>0.9)sp.r=Math.round(p.r);
+      const s='<=@=>',c0=Math.round(sp.c)-2,r0=Math.round(sp.r);
+      for(let i=0;i<s.length;i++)plot(o,c0+i,r0,s[i],isPaper()?'#161616':'#f4f4f4',p.d-1);}
+    return;
+  }
   const cy=Math.cos(fly.yaw),sy=Math.sin(fly.yaw),pz=clamp(fly.vz/70,-0.5,0.5);
   const f=[cy,sy,pz],rr=[-sy,cy,0],cb=Math.cos(fly.bank),sb=Math.sin(fly.bank);
   const w=[rr[0]*cb,rr[1]*cb,-sb],u=[rr[0]*sb,rr[1]*sb,cb];
@@ -972,7 +996,23 @@ function pickArch(){
   if(best<0){ap.visited=[];return pickArch()}
   ap.arch=best;ap.phase=0;ap.timer=0;
 }
+function autopilotComfort(dt){
+  // fly to a point, hover there so the scanner can work, then glide to the next one
+  if(ap.hold>0){ap.hold-=dt;fly.vt=0;fly.yawRate=0;fly.strafe=0;fly.vz=clamp((FARM.cruise-fly.z)*0.6,-4,4);if(ap.hold<=0)ap.wp=null;return}
+  if(!ap.wp){
+    const from=Math.atan2(W.wrapD(fly.y-FARM.y),W.wrapD(fly.x-FARM.x)),a=from+Math.PI+(RNG()-0.5)*1.4,r=FARM.r*(0.35+RNG()*0.3);
+    ap.wp=[W.wrap(FARM.x+Math.cos(a)*r),W.wrap(FARM.y+Math.sin(a)*r)];ap.timer=0;
+  }
+  const dx=W.wrapD(ap.wp[0]-fly.x),dy=W.wrapD(ap.wp[1]-fly.y),d=Math.hypot(dx,dy);
+  const turn=angD(fly.yaw,Math.atan2(dy,dx));
+  fly.yawRate=clamp(turn*0.8,-0.3,0.3);fly.strafe=0;
+  fly.vt=Math.abs(turn)>0.5?3:Math.min(9,d*0.5+2);
+  let tz=FARM.cruise;for(let i=0;i<4;i++)if(W.archDist(fly.x+Math.cos(fly.yaw)*(10+i*10),fly.y+Math.sin(fly.yaw)*(10+i*10),fly.z)<8){tz=fly.z+12;break}
+  fly.vz=clamp((tz-fly.z)*0.6,-4,4);
+  if(d<10||(ap.timer+=dt)>40){ap.hold=4;}
+}
 function autopilot(dt){
+  if(OPT.comfort)return autopilotComfort(dt);
   if(!ap.wp||Math.hypot(W.wrapD(ap.wp[0]-fly.x),W.wrapD(ap.wp[1]-fly.y))<22||(ap.timer+=dt)>25){
     // cross the farm: aim for a point on the far side, so the camera keeps looking over the animals
     const from=Math.atan2(W.wrapD(fly.y-FARM.y),W.wrapD(fly.x-FARM.x)),a=from+Math.PI+(RNG()-0.5)*1.6,r=FARM.r*(0.45+RNG()*0.25);
@@ -1017,24 +1057,25 @@ function step(dt,now){
   if(manual)st.lastManual=now;
   if(st.auto&&now-st.lastManual>2500)autopilot(dt);
   else{
-    fly.yawRate=mix(fly.yawRate,turn*1.3,Math.min(1,dt*5));
-    fly.vt=clamp(fly.vt+thr*35*dt,0,80);
-    fly.vz=mix(fly.vz,clb*30*boost,Math.min(1,dt*4));
+    const cf=OPT.comfort;
+    fly.yawRate=mix(fly.yawRate,turn*(cf?0.45:1.3),Math.min(1,dt*(cf?2:5)));
+    fly.vt=clamp(fly.vt+thr*(cf?12:35)*dt,0,cf?20:80);
+    fly.vz=mix(fly.vz,clb*(cf?8:30)*(cf?1:boost),Math.min(1,dt*(cf?2:4)));
     fly.strafe=mix(fly.strafe,slide*30*boost,Math.min(1,dt*4));
     if(st.auto&&ap.arch>=0)ap.phase=0;
   }
-  fly.v=mix(fly.v,fly.vt*boost,Math.min(1,dt*1.5));
+  fly.v=mix(fly.v,fly.vt*(OPT.comfort?1:boost),Math.min(1,dt*(OPT.comfort?0.8:1.5)));
   const fd=Math.hypot(W.wrapD(fly.x-FARM.x),W.wrapD(fly.y-FARM.y));
   if(fd>FENCE)fly.yawRate=mix(fly.yawRate,clamp(angD(fly.yaw,Math.atan2(W.wrapD(FARM.y-fly.y),W.wrapD(FARM.x-fly.x)))*2,-1.2,1.2),Math.min(1,dt*3));
   fly.yaw+=fly.yawRate*dt;
-  fly.bank=mix(fly.bank,fly.yawRate*0.6+fly.strafe/30*0.45,Math.min(1,dt*4));
+  fly.bank=OPT.comfort?0:mix(fly.bank,fly.yawRate*0.6+fly.strafe/30*0.45,Math.min(1,dt*4));
   const cy=Math.cos(fly.yaw),sy=Math.sin(fly.yaw);
   fly.x=W.wrap(fly.x+cy*fly.v*dt-sy*fly.strafe*dt);fly.y=W.wrap(fly.y+sy*fly.v*dt+cy*fly.strafe*dt);fly.z+=fly.vz*dt;
   const g=W.groundAt(fly.x,fly.y)+2.5;if(fly.z<g)fly.z=g;fly.z=Math.min(fly.z,330);
   const d=W.archDist(fly.x,fly.y,fly.z);
   if(d<2){const nn=W.archNormal(fly.x,fly.y,fly.z);fly.x=W.wrap(fly.x+nn[0]*(2-d));fly.y=W.wrap(fly.y+nn[1]*(2-d));fly.z+=nn[2]*(2-d);fly.v*=0.9}
   if(!Number.isFinite(fly.x+fly.y+fly.z+fly.v+fly.vz+fly.yaw)){Object.assign(fly,safe.fly);fly.vz=0;fly.yawRate=0;ap.arch=-1}else safe.fly={...fly};
-  const fm=OPT.rm&&$('follow').value==='loose'?'tight':$('follow').value,ky=fm==='tight'?4:fm==='loose'?1.1:0,kp=fm==='tight'?7:2.4;
+  const fm=OPT.comfort?'locked':OPT.rm&&$('follow').value==='loose'?'tight':$('follow').value,ky=fm==='tight'?4:fm==='loose'?1.1:0,kp=OPT.comfort?3:fm==='tight'?7:2.4;
   cam.baseYaw+=angD(cam.baseYaw,fly.yaw)*Math.min(1,dt*ky);
   if(fm==='locked'){if(keys.has('KeyZ'))cam.baseYaw-=dt*1.2;if(keys.has('KeyC'))cam.baseYaw+=dt*1.2}
   cam.yaw=cam.baseYaw+look.yaw;cam.pitch=look.pitch;
@@ -1229,7 +1270,8 @@ function loop(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;fps+=(1/Math.max(dt,0.001)-fps)*0.05;
   if(!game.dlg&&!game.held){t+=dt;step(dt,now)}
   relightTick();
-  const o=W.render({C,R,cam,dist:+$('dist').value,time:OPT.rm?0:t,ramp:$('ramp').value,sunInfo,aspect:cellW/cellH});
+  const o=W.render({C,R,cam,dist:+$('dist').value,time:OPT.rm||OPT.comfort?0:t,ramp:$('ramp').value,sunInfo,aspect:cellW/cellH,tanH:OPT.comfort?0.5:0.66});
+  if(OPT.comfort)steadyGlyphs(o);
   sprites(o);drawGrid(ctx,o,cover,C,R,cellW,cellH,fs);
   scanTick(now,game.dlg?0:dt);
   tickBaskets(now);updateNear(now);
@@ -1304,7 +1346,7 @@ $('cols').addEventListener('input',()=>{size();showVals()});
 $('dist').addEventListener('input',showVals);
 $('auto').addEventListener('click',e=>{st.auto=!st.auto;e.currentTarget.setAttribute('aria-pressed',st.auto);st.lastManual=-99});
 $('top').addEventListener('click',()=>{look.pitch=look.pitch<-1.3?-0.3:-1.565;syncTop()});
-$('recenter').addEventListener('click',()=>{look.yaw=0;look.pitch=-0.3;look.dist=34;cam.baseYaw=fly.yaw;syncTop()});
+$('recenter').addEventListener('click',()=>{look.yaw=0;look.pitch=OPT.comfort?-0.75:-0.3;look.dist=OPT.comfort?40:34;cam.baseYaw=fly.yaw;syncTop()});
 $('dAccept').addEventListener('click',()=>decide(true));
 $('dReject').addEventListener('click',()=>decide(false));
 $('endBtn').addEventListener('click',()=>{if(game.dlg)return;if(game.held)setPause(false);endRound()});
@@ -1326,15 +1368,17 @@ $('rulesBtn').addEventListener('click',()=>openDrawer('rules'));
 $('setBtn').addEventListener('click',()=>openDrawer('settings'));
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeDrawers));
 $('tsize').addEventListener('change',e=>{document.documentElement.style.setProperty('--z',e.target.value);size();saveOpts()});
-for(const k of['cb','rm','near'])$(k).addEventListener('change',e=>{OPT[k]=e.target.checked;document.body.classList.toggle('rm',OPT.rm);if(k==='near')$('nearSec').hidden=!OPT.near;for(const b of Object.values(baskets))b.dirty=true;saveOpts()});
+for(const k of['cb','rm','near','comfort'])$(k).addEventListener('change',e=>{OPT[k]=e.target.checked;if(k==='comfort')applyComfort();document.body.classList.toggle('rm',OPT.rm);if(k==='near')$('nearSec').hidden=!OPT.near;for(const b of Object.values(baskets))b.dirty=true;saveOpts()});
 for(const k of['mode','ramp','follow'])$(k).addEventListener('change',saveOpts);
 function applyTheme(){document.body.classList.toggle('paper',$('mode').value==='paper');for(const b of Object.values(baskets))b.dirty=true}
 $('mode').addEventListener('change',applyTheme);
+function applyComfort(){look.yaw=0;look.pitch=OPT.comfort?-0.75:-0.3;look.dist=OPT.comfort?40:34;cam.baseYaw=fly.yaw;ap.wp=null;ap.hold=0;syncTop()}
 function saveOpts(){try{localStorage.setItem('catOpts',JSON.stringify({...OPT,tsize:$('tsize').value,mode:$('mode').value,ramp:$('ramp').value,follow:$('follow').value}))}catch{}}
 (()=>{let o=null;try{o=JSON.parse(localStorage.getItem('catOpts')||'null')}catch{}
   const rmPref=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   o=o||{rm:rmPref};
-  for(const k of['cb','rm','near'])if(o[k]!=null){OPT[k]=!!o[k];$(k).checked=OPT[k]}
+  for(const k of['cb','rm','near','comfort'])if(o[k]!=null){OPT[k]=!!o[k];$(k).checked=OPT[k]}
+  if(OPT.comfort)applyComfort();
   for(const k of['tsize','mode','ramp','follow'])if(o[k])$(k).value=o[k];
   document.documentElement.style.setProperty('--z',$('tsize').value);$('nearSec').hidden=!OPT.near;applyTheme();document.body.classList.toggle('rm',OPT.rm);})();
 $('rExample').addEventListener('click',()=>{$('rtext').value=JSON.stringify(EXAMPLE,null,2);$('rstat').textContent='Example loaded. Press Apply to use it.';$('rstat').style.color='var(--mute)'});

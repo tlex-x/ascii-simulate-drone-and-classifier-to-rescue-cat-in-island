@@ -18,4 +18,5 @@ The whole game is one file, `index.html`. It needs no build step and no server c
 - **Copy scan log:** copying to the clipboard needs HTTPS, which GitHub Pages provides.
 - **Same farm for every group:** share the world code shown in **Settings**. Each group types it into **Play code** so everyone plays the same farm.
 - **Performance:** if the game runs slowly on school laptops, lower **Detail** or **View distance** in **Settings**.
+- **Motion sickness:** turn on **Settings → Comfort flying**. The plane flies slowly at a steady height, hovers at each stop, the camera stops rotating, and the plane and terrain characters stop flickering.
 - **Accessibility:** **Settings** → **Look** includes **Paper**, a black-and-white version with terrain outlines and bold black animal dots on an off-white background. Settings also has high contrast, colour-blind labels, larger text, reduce motion (also follows the device setting), a text list of nearby animals with Scan buttons, and keyboard keys for every camera control. Game messages are announced to screen readers.
