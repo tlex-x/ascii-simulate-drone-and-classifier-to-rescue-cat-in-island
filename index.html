@@ -138,8 +138,8 @@ button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1
       <div><span>Precision</span><b id="prec">–</b></div>
       <div class="wide"><span>Time left (pauses during a scan)</span><b id="clock">10:00</b></div>
     </div>
-    <div class="grp"><button id="pauseBtn" aria-pressed="false" class="wide-btn">Pause (Space)</button></div>
-    <div class="grp" style="margin-top:8px"><button id="rulesBtn" aria-controls="rules">Rules</button><button id="setBtn" aria-controls="settings">Settings</button><button id="endBtn">End round</button></div>
+    <div class="grp"><button id="pauseBtn" aria-pressed="false">Pause (Space)</button><button id="endBtn">End round</button></div>
+    <p class="note" style="margin-top:6px;font-size:12px">Rules and Settings open from Pause or End round.</p>
   </section>
   <section>
     <h3>Messages</h3>
@@ -212,6 +212,7 @@ button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1
     <table class="res" id="resTable"></table>
     <p id="copyStat" style="min-height:1.3em" role="status"></p>
     <div class="acts"><button class="primary" id="copyLog">Copy scan log (CSV)</button><button id="replay">Replay this world</button><button id="again">New world</button><button id="keep">Close</button></div>
+    <div class="acts" style="margin-top:8px"><button id="wRules">Rules</button><button id="wSettings">Settings</button></div>
   </div></div>
 </div>
 <aside class="side right ui" aria-label="Baskets">
@@ -1363,8 +1364,8 @@ $('wgo').addEventListener('click',()=>{const v=parseInt($('wcode').value,10);if(
 function setRS(o,msg){RS=o;if(o.threshold!=null){$('thr').value=o.threshold}showVals();$('rstat').style.color='var(--ok)';$('rstat').textContent=msg}
 function closeDrawers(){for(const id of['rules','settings'])$(id).classList.remove('on')}
 function openDrawer(id){const on=$(id).classList.contains('on');closeDrawers();if(!on){$(id).classList.add('on');const f=$(id).querySelector('textarea,select,input,button');if(f)f.focus()}}
-$('rulesBtn').addEventListener('click',()=>openDrawer('rules'));
-$('setBtn').addEventListener('click',()=>openDrawer('settings'));
+$('wRules').addEventListener('click',()=>openDrawer('rules'));
+$('wSettings').addEventListener('click',()=>openDrawer('settings'));
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeDrawers));
 $('tsize').addEventListener('change',e=>{document.documentElement.style.setProperty('--z',e.target.value);size();saveOpts()});
 for(const k of['cb','rm','near','comfort'])$(k).addEventListener('change',e=>{OPT[k]=e.target.checked;if(k==='comfort')applyComfort();document.body.classList.toggle('rm',OPT.rm);if(k==='near')$('nearSec').hidden=!OPT.near;for(const b of Object.values(baskets))b.dirty=true;saveOpts()});
