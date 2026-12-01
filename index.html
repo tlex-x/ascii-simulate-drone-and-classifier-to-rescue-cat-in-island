@@ -179,7 +179,7 @@ button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1
       <label class="chk"><input type="checkbox" id="near"> Nearby animals list (text version of the view)</label>
     </fieldset>
     <fieldset><legend>Flying and camera</legend>
-      <label class="chk"><input type="checkbox" id="comfort"> Comfort flying: slow and steady, hovers to scan, no rotating camera, no flicker (helps with motion sickness)</label>
+      <label class="chk"><input type="checkbox" id="comfort" checked> Comfort flying: slow and steady, hovers to scan, no rotating camera, no flicker (helps with motion sickness)</label>
       <div class="grp"><button id="auto" aria-pressed="true">Autopilot (P)</button><button id="top" aria-pressed="false">Top-down (T)</button><button id="recenter">Recenter (R)</button></div>
       <label>Camera <select id="follow"><option value="loose">Loose follow</option><option value="tight">Tight follow</option><option value="locked">Locked heading</option></select></label>
     </fieldset>
@@ -617,7 +617,7 @@ const seeded=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Mat
 let C=170,R=60,cellW=8,cellH=13,fs=13,dpr=1,sunInfo=null,lightT=-99,seed=100000+((Math.random()*900000)|0);
 const keys=new Set();
 const st={auto:true,lapse:false,time:10,lastManual:-99};
-const SEA=0.36;const OPT={cb:false,rm:false,near:false,comfort:false};
+const SEA=0.36;const OPT={cb:false,rm:false,near:false,comfort:true};
 const fly={x:0,y:0,z:60,yaw:0,v:32,vt:32,vz:0,bank:0,yawRate:0,strafe:0};
 const cam={x:0,y:0,z:80,yaw:0,pitch:-0.3,baseYaw:0};
 const look={yaw:0,pitch:-0.3,dist:34};
@@ -1223,8 +1223,7 @@ function drawBasket(b,now){
     const age=(now-o.it.t)/1000,f=FACES[o.it.kind]||FACES.cat;
     let dy=0,fade=1;const DROP=1.5;
     if(age<DROP){animating=true;const t=age/DROP;
-      if(OPT.rm){fade=Math.min(1,t*1.6)}
-      else{const fall=Math.min(1,t/0.7),start=1-o.s.r;dy=Math.round(start*(1-fall*fall));if(t>0.7)dy-=Math.round(Math.max(0,Math.sin((t-0.7)/0.3*Math.PI))*1.4)}}
+      {const fall=Math.min(1,t/0.7),start=1-o.s.r;dy=Math.round(start*(1-fall*fall));if(t>0.7)dy-=Math.round(Math.max(0,Math.sin((t-0.7)/0.3*Math.PI))*1.4)}}
     const face=(b.blink.i===o.i&&now<b.blink.until)?f[1].replace(/o/g,'-'):f[1];
     const fc=mixHex(isPaper()?'#fbfaf6':'#121317',isPaper()?'#161616':(COAT[o.it.coat]||'#dddddd'),fade);
     putSolid(o.s.r-1+dy,o.s.c,f[0],fc);
@@ -1373,10 +1372,10 @@ for(const k of['mode','ramp','follow'])$(k).addEventListener('change',saveOpts);
 function applyTheme(){document.body.classList.toggle('paper',$('mode').value==='paper');for(const b of Object.values(baskets))b.dirty=true}
 $('mode').addEventListener('change',applyTheme);
 function applyComfort(){look.yaw=0;look.pitch=OPT.comfort?-0.75:-0.3;look.dist=OPT.comfort?40:34;cam.baseYaw=fly.yaw;ap.wp=null;ap.hold=0;syncTop()}
-function saveOpts(){try{localStorage.setItem('catOpts',JSON.stringify({...OPT,tsize:$('tsize').value,mode:$('mode').value,ramp:$('ramp').value,follow:$('follow').value}))}catch{}}
-(()=>{let o=null;try{o=JSON.parse(localStorage.getItem('catOpts')||'null')}catch{}
+function saveOpts(){try{localStorage.setItem('catOpts2',JSON.stringify({...OPT,tsize:$('tsize').value,mode:$('mode').value,ramp:$('ramp').value,follow:$('follow').value}))}catch{}}
+(()=>{let o=null;try{o=JSON.parse(localStorage.getItem('catOpts2')||'null')}catch{}
   const rmPref=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-  o=o||{rm:rmPref};
+  o=o||{rm:rmPref,comfort:true};
   for(const k of['cb','rm','near','comfort'])if(o[k]!=null){OPT[k]=!!o[k];$(k).checked=OPT[k]}
   if(OPT.comfort)applyComfort();
   for(const k of['tsize','mode','ramp','follow'])if(o[k])$(k).value=o[k];
